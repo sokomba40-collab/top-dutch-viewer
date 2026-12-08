@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<title>Top Dutch Company</title>
+<meta name="claude:search" content="Top Dutch Company is a branded web 3D asset viewer that opens FBX, GLB, glTF and OBJ models in the browser with physically based materials, sky lighting, soft shadows and ambient occlusion. Visitors orbit, zoom, switch lighting, toggle wireframe or clay mode, hide scene parts and capture screenshots. It has a dark charcoal and gold look with the company crest as a watermark and as a medallion in the 3D scene. Models are opened from the visitor's own device and stay in their browser.">
+<style>
+/* VOICE: a jeweller's display case: calm, premium, quiet controls around one lit object.
+   IDEA: the brand's gold crest stamped on a dark showroom floor, the model standing on it.
+   PICTURE: the 3D viewport itself, edge to edge, with the crest medallion and watermark.
+   COLOUR and TYPE: charcoal #12100d, gold #e9c27a to bronze #6b4a1e, Open Sans like the logo.
+   LAYOUT: slim top bar, floating side panel for parts and stats, floating toolbar at bottom. */
+:root{color-scheme:dark;--bg:#12100d;--panel:rgba(24,20,15,.86);--line:rgba(233,194,122,.18);--ink:#f3ead9;--mute:#b6a68a;--gold:#e9c27a;--bronze:#9a7135;--deep:#6b4a1e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Open Sans",system-ui,sans-serif;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:fixed;inset:0 0 auto 0;height:60px;display:flex;align-items:center;gap:12px;padding:0 16px;background:linear-gradient(#0c0a08,rgba(12,10,8,.75));border-bottom:1px solid var(--line);z-index:5}
+.top img{height:40px;width:40px}
+.brand{display:flex;flex-direction:column;line-height:1.1}
+.brand b{font-size:18px;font-weight:600;background:linear-gradient(90deg,#f6cb79,#c39a55 60%,#7a5524);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand span{font-size:12px;color:var(--mute)}
+.top .sp{flex:1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:rgba(233,194,122,.06);cursor:pointer;white-space:nowrap}
+.btn:hover{background:rgba(233,194,122,.14)}
+.btn.on{background:linear-gradient(180deg,#e9c27a,#b88a43);color:#1a140c;border-color:transparent;font-weight:600}
+.btn svg{width:18px;height:18px;flex:none}
+@media(max-width:600px){.brand span{display:none}.top .hide-s{display:none}}
+</style>
+<header class="top">
+  <img id="hdrLogo" alt="Top Dutch Company crest">
+  <div class="brand"><b>Top Dutch Company</b><span>3D asset viewer</span></div>
+  <div class="sp"></div>
+  <label class="btn" title="Open FBX, GLB, glTF or OBJ (select textures too)">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+    <span class="hide-s">Open model</span>
+    <input id="file" type="file" multiple accept=".fbx,.glb,.gltf,.obj,.bin,.png,.jpg,.jpeg,.webp,.tga" hidden>
+  </label>
+  <button class="btn" id="demoBtn" title="Reload the hotel"><span>Hotel</span></button>
+  <button class="btn" id="panelBtn" aria-label="Show or hide panel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+</header>
+
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.wm{position:fixed;right:18px;bottom:84px;width:clamp(150px,20vw,280px);opacity:.6;pointer-events:none;z-index:3;filter:drop-shadow(0 2px 6px rgba(0,0,0,.6))}
+.drop{position:fixed;inset:60px 0 0 0;display:none;place-items:center;background:rgba(18,16,13,.82);border:2px dashed var(--gold);z-index:8;font-size:20px;color:var(--gold)}
+.drop.show{display:grid}
+</style>
+<div id="stage"></div>
+<img class="wm" id="wm" alt="">
+<div class="drop" id="drop">Drop your FBX, GLB, glTF or OBJ here, with its textures</div>
+<style>
+.empty{position:fixed;inset:60px 0 80px 0;display:grid;place-items:center;z-index:3;pointer-events:none}
+.empty.hide{display:none}
+.empty .card{pointer-events:auto;max-width:min(360px,86vw);text-align:center;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+.empty h1{margin:0 0 6px;font-size:20px;font-weight:600;color:var(--gold)}
+.empty p{margin:0 0 16px;font-size:14px;color:var(--mute)}
+</style>
+<div class="empty hide" id="empty"><div class="card">
+  <h1>Open a 3D model</h1>
+  <p>FBX, GLB, glTF or OBJ. Select its texture files too. Your files open in this browser and are not uploaded.</p>
+  <label class="btn on" for="file">Choose files</label>
+</div></div>
+
+<style>
+.panel{position:fixed;top:72px;left:12px;width:290px;max-height:calc(100% - 160px);overflow:auto;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;padding:14px;z-index:4;transition:transform .25s}
+.panel.closed{transform:translateX(-110%)}
+.panel h2{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--gold)}
+.panel section+section{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.asset{font-size:17px;font-weight:600;line-height:1.25;margin:0 0 2px}
+.sub{font-size:13px;color:var(--mute);margin:0}
+.parts{list-style:none;margin:0;padding:0}
+.parts li{display:flex;align-items:center;gap:8px;padding:4px 0}
+.parts input{width:18px;height:18px;accent-color:#d6a95c;flex:none}
+.parts button{flex:1;text-align:left;background:none;border:0;padding:6px 4px;border-radius:6px;cursor:pointer}
+.parts button:hover{background:rgba(233,194,122,.1)}
+.parts small{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:14px}
+.stats dd{margin:0;text-align:right;font-variant-numeric:tabular-nums;color:var(--gold)}
+.stats dt{color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.row .btn{min-height:36px;padding:0 10px;font-size:14px}
+.rng{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:var(--mute)}
+.rng input{flex:1;accent-color:#d6a95c}
+.keys{font-size:13px;color:var(--mute);margin:0}
+kbd{font:12px "Open Sans";border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--ink)}
+@media(max-width:600px){.panel{top:auto;bottom:76px;left:8px;right:8px;width:auto;max-height:42%}.panel.closed{transform:translateY(130%)}.wm{bottom:auto;top:70px;right:10px;width:130px;opacity:.5}}
+</style>
+<aside class="panel" id="panel" aria-label="Scene">
+  <section>
+    <p class="asset" id="assetName">Loading…</p>
+    <p class="sub" id="assetSub">Hotel scene</p>
+  </section>
+  <section>
+    <h2>Scene parts</h2>
+    <ul class="parts" id="parts"></ul>
+  </section>
+  <section>
+    <h2>Display</h2>
+    <div class="row">
+      <button class="btn on" data-light="day">Daylight</button>
+      <button class="btn" data-light="studio">Studio</button>
+      <button class="btn" data-light="sunset">Sunset</button>
+      <button class="btn" data-light="night">Night</button>
+    </div>
+    <div class="rng"><label for="expo">Exposure</label><input id="expo" type="range" min="0.2" max="2.5" step="0.05" value="1"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="clayBtn">Clay</button>
+      <button class="btn on" id="medBtn">Floor crest</button>
+      <button class="btn on" id="coinBtn">Crest badge</button>
+      <button class="btn on" id="shadowBtn">Shadows</button>
+      <button class="btn on" id="hqBtn" title="Ambient occlusion, glow, anti-aliasing and full resolution. Turn off on slow devices.">High quality</button>
+    </div>
+  </section>
+  <section>
+    <h2>Statistics</h2>
+    <dl class="stats" id="stats"></dl>
+  </section>
+  <section>
+    <p class="keys"><kbd>F</kbd> frame <kbd>R</kbd> rotate <kbd>W</kbd> wireframe <kbd>G</kbd> grid. Drag to orbit, right-drag to pan, scroll to zoom. Click a part name to focus it.</p>
+  </section>
+</aside>
+
+<style>
+.tools{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;padding:6px;background:var(--panel);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px;z-index:4;max-width:calc(100% - 16px);overflow-x:auto}
+.tools .btn{min-height:44px;min-width:44px;padding:0 12px}
+@media(max-width:600px){.tools .lbl{display:none}}
+</style>
+<nav class="tools" aria-label="View tools">
+  <button class="btn" id="fitBtn" title="Frame model (F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span class="lbl">Frame</span></button>
+  <button class="btn" id="rotBtn" title="Auto-rotate (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12a8 8 0 1 1-3-6.2M20 4v5h-5"/></svg><span class="lbl">Rotate</span></button>
+  <button class="btn" id="wireBtn" title="Wireframe (W)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 3v18M4 7.5l16 9M20 7.5l-16 9"/></svg><span class="lbl">Wire</span></button>
+  <button class="btn" id="gridBtn" title="Grid (G)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><span class="lbl">Grid</span></button>
+  <button class="btn" id="shotBtn" title="Screenshot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span class="lbl">Snapshot</span></button>
+  <button class="btn" id="fsBtn" title="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
+</nav>
+
+<style>
+.load{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#221b12,#0c0a08 70%);z-index:9;transition:opacity .5s}
+.load.done{opacity:0;pointer-events:none}
+.load .box{width:min(340px,80vw);text-align:center}
+.load img{width:170px;height:170px;animation:spin 14s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bar{height:4px;border-radius:4px;background:rgba(233,194,122,.15);margin:18px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7a5524,#f6cb79)}
+.load p{margin:0;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;place-items:center;z-index:10;padding:20px}
+.modal.show{display:grid}
+.modal .card{background:#1a150f;border:1px solid var(--line);border-radius:14px;padding:14px;max-width:min(960px,100%);text-align:center}
+.modal img{max-width:100%;max-height:70vh;border-radius:8px;display:block;margin:0 auto 10px}
+.modal p{margin:0 0 10px;font-size:14px;color:var(--mute)}
+.toast{position:fixed;left:50%;top:72px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;z-index:11;display:none;font-size:14px}
+</style>
+<div class="load" id="load"><div class="box">
+  <img id="loadLogo" alt="">
+  <div class="bar"><i id="barI"></i></div>
+  <p id="loadTxt">Preparing viewer…</p>
+  <button class="btn" id="retryBtn" style="display:none;margin:14px auto 0">Try again</button>
+</div></div>
+<div class="modal" id="modal" role="dialog" aria-label="Snapshot"><div class="card">
+  <img id="shotImg" alt="Snapshot of the 3D view">
+  <p>Right-click or long-press the image to save it.</p>
+  <button class="btn" id="closeShot">Close</button>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OBJLoader} from 'three/addons/loaders/OBJLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {Sky} from 'three/addons/objects/Sky.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {GTAOPass} from 'three/addons/postprocessing/GTAOPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+{
+const $=id=>document.getElementById(id);
+const base=s=>decodeURIComponent(String(s).split(/[\\/]/).pop().split('?')[0]).toLowerCase();
+const fmt=n=>n>=1e6?(n/1e6).toFixed(2)+' M':n>=1e3?(n/1e3).toFixed(1)+' k':String(n);
+const mb=b=>(b/1048576).toFixed(1)+' MB';
+const toast=t=>{const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3500)};
+
+// ---------- renderer / scene
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:false});
+const isPhone=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<820;
+renderer.setPixelRatio(Math.min(devicePixelRatio,isPhone?1.5:2));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.enabled=true;
+$('stage').appendChild(renderer.domElement);
+const MAXANI=renderer.capabilities.getMaxAnisotropy();
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(45,1,0.1,1e5);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.autoRotateSpeed=0.8;
+const pmrem=new THREE.PMREMGenerator(renderer);
+const roomEnv=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+scene.environment=roomEnv;
+// physical sky: visible backdrop + image-based light for daylight / sunset
+const sky=new Sky();sky.scale.setScalar(1e5);sky.visible=false;scene.add(sky);
+const skyScene=new THREE.Scene();const skyEnv=new Sky();skyEnv.scale.setScalar(1e3);skyScene.add(skyEnv);
+let skyRT=null;
+function setSky(elev,azim,turb,ray){
+  const sunDir=new THREE.Vector3().setFromSphericalCoords(1,THREE.MathUtils.degToRad(90-elev),THREE.MathUtils.degToRad(azim));
+  for(const k of [sky,skyEnv]){const u=k.material.uniforms;u.sunPosition.value.copy(sunDir);u.turbidity.value=turb;u.rayleigh.value=ray;u.mieCoefficient.value=.005;u.mieDirectionalG.value=.8}
+  if(skyRT)skyRT.dispose();skyRT=pmrem.fromScene(skyScene);return {dir:sunDir,env:skyRT.texture};
+}
+const hemi=new THREE.HemisphereLight(0xfff4e0,0x3a2c1a,0.6);scene.add(hemi);
+let hq=!isPhone;const SHMAP=()=>hq?4096:(isPhone?1024:2048);
+const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.castShadow=true;sun.shadow.mapSize.set(SHMAP(),SHMAP());sun.shadow.bias=-0.0002;sun.shadow.radius=3;scene.add(sun,sun.target);
+// post-processing: ambient occlusion + glow + tone mapping, on an anti-aliased target
+const rt=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
+const composer=new EffectComposer(renderer,rt);
+const aoPass=new GTAOPass(scene,camera,1,1);aoPass.blendIntensity=.85;
+const bloom=new UnrealBloomPass(new THREE.Vector2(1,1),.2,.5,.85);
+composer.addPass(new RenderPass(scene,camera));composer.addPass(aoPass);composer.addPass(bloom);composer.addPass(new OutputPass());
+aoPass.enabled=hq;bloom.enabled=hq;
+
+const world=new THREE.Group();scene.add(world);       // loaded asset
+const stageG=new THREE.Group();scene.add(stageG);     // floor, crest, grid
+const texLoader=new THREE.TextureLoader();
+let emblemTex=null,size=10,center=new THREE.Vector3(),floorY=0,grid=null,coin=null,medal=null,floor=null;
+
+function resize(){const w=innerWidth,h=innerHeight;renderer.setPixelRatio(hq?Math.min(devicePixelRatio,2):Math.min(devicePixelRatio,isPhone?1.5:1.25));renderer.setSize(w,h,false);composer.setPixelRatio(renderer.getPixelRatio());composer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+
+// ---------- brand images
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// fetch with retries; phones on mobile data often drop a request mid-way
+async function fetchRetry(url,tries=4){
+  let last;
+  for(let i=0;i<tries;i++){
+    try{const r=await fetch(url,{cache:i?'reload':'default'});if(!r.ok)throw new Error(r.status+' '+r.statusText);return r}
+    catch(e){last=e;await sleep(600*(i+1))}
+  }
+  throw new Error((last&&last.message||'network error')+' ('+url.split('/').pop()+')');
+}
+$('hdrLogo').src='logo_emblem.png';$('loadLogo').src='logo_emblem.png';$('wm').src='logo_full.png';
+const brand=texLoader.loadAsync('logo_emblem.png').then(t=>{t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;emblemTex=t}).catch(e=>console.warn('crest texture',e));
+
+// ---------- lighting presets
+const LIGHTS={
+  day:{sky:[38,135,2,1.2],env:.8,hemi:.2,sun:4.2,sunC:0xfff3e0,bloom:.08,exp:.6},
+  studio:{bg:0x15120e,env:1,hemi:.5,sun:2.4,sunC:0xffffff,dir:[1,1.4,.8],bloom:.15,exp:1},
+  sunset:{sky:[6,250,6,2.5],env:.9,hemi:.2,sun:3.2,sunC:0xffa860,bloom:.3,exp:.8},
+  night:{bg:0x06070b,env:.12,hemi:.08,sun:.4,sunC:0x9fb4ff,dir:[.6,1,-.8],bloom:.55,exp:1.1,fog:true}
+};
+let lightKey='day';
+function applyLight(k){
+  lightKey=k;const L=LIGHTS[k];
+  let dir;
+  if(L.sky){const r=setSky(...L.sky);dir=r.dir;scene.environment=r.env;scene.background=null;sky.visible=true}
+  else{dir=new THREE.Vector3(...L.dir).normalize();scene.environment=roomEnv;scene.background=new THREE.Color(L.bg);sky.visible=false}
+  scene.environmentIntensity=L.env;hemi.intensity=L.hemi;sun.intensity=L.sun;sun.color.set(L.sunC);
+  sun.position.copy(center).addScaledVector(dir,size*1.5);sun.target.position.copy(center);
+  const c=sun.shadow.camera,s=size*0.55;c.left=-s;c.right=s;c.top=s;c.bottom=-s;c.near=size*.05;c.far=size*4;c.updateProjectionMatrix();
+  sun.shadow.normalBias=(2*s/sun.shadow.mapSize.x)*1.5;sun.shadow.bias=-0.0001;
+  bloom.strength=L.bloom;renderer.toneMappingExposure=L.exp*(+$('expo').value);
+  aoPass.updateGtaoMaterial({radius:size*0.012,distanceExponent:1,thickness:size*0.01,scale:1});
+  scene.fog=L.fog?new THREE.Fog(L.bg,size*2.5,size*9):null;
+  if(floor)floor.material.color.set(k==='night'?0x0b0b0e:k==='sunset'?0x2a1d14:k==='day'?0x3a362f:0x1b1712);
+  document.querySelectorAll('[data-light]').forEach(b=>b.classList.toggle('on',b.dataset.light===k));
+}
+document.querySelectorAll('[data-light]').forEach(b=>b.onclick=()=>applyLight(b.dataset.light));
+$('expo').oninput=e=>renderer.toneMappingExposure=LIGHTS[lightKey].exp*(+e.target.value);
+
+// ---------- stage: floor, crest medallion, badge, grid
+function buildStage(box){
+  stageG.clear();
+  const sz=box.getSize(new THREE.Vector3());
+  const foot=Math.hypot(sz.x,sz.z)/2;
+  floorY=box.min.y;
+  floor=new THREE.Mesh(new THREE.CircleGeometry(foot*8,96),new THREE.MeshStandardMaterial({color:0x1b1712,roughness:.85,metalness:.1}));
+  floor.rotation.x=-Math.PI/2;floor.position.set(center.x,floorY-size*0.004,center.z);floor.receiveShadow=true;stageG.add(floor);
+  if(emblemTex){
+    const R=foot*0.92;
+    medal=new THREE.Mesh(new THREE.PlaneGeometry(R*2,R*2),new THREE.MeshStandardMaterial({map:emblemTex,transparent:true,depthWrite:false,metalness:.85,roughness:.3,emissive:0x5a3c12,emissiveMap:emblemTex,emissiveIntensity:.6,polygonOffset:true,polygonOffsetFactor:-2}));
+    medal.rotation.x=-Math.PI/2;medal.position.set(center.x,floorY-size*0.002,center.z);medal.receiveShadow=true;medal.renderOrder=1;
+    medal.visible=$('medBtn').classList.contains('on');stageG.add(medal);
+    const mat=new THREE.MeshStandardMaterial({map:emblemTex,transparent:true,side:THREE.DoubleSide,metalness:.9,roughness:.25,emissive:0x8a5d1c,emissiveMap:emblemTex,emissiveIntensity:.55,alphaTest:.05});
+    coin=new THREE.Mesh(new THREE.PlaneGeometry(1,1),mat);
+    const cs=size*0.13;coin.scale.set(cs,cs,cs);coin.position.set(center.x,box.max.y+cs*0.75,center.z);
+    coin.visible=$('coinBtn').classList.contains('on');stageG.add(coin);
+  }
+  grid=new THREE.GridHelper(foot*4,40,0x9a7135,0x3a2f22);grid.position.set(center.x,floorY+size*0.001,center.z);
+  grid.material.transparent=true;grid.material.opacity=.5;grid.visible=$('gridBtn').classList.contains('on');stageG.add(grid);
+}
+
+// ---------- framing
+// tight clip planes = far more depth precision = no z-fighting between close layers
+let clipKey='';
+function fitClip(){
+  const dist=camera.position.distanceTo(controls.target);
+  const near=Math.max(dist*0.02,size*0.0002,0.01),far=dist+size*2.5;
+  const k=near.toPrecision(3)+'|'+far.toPrecision(3);
+  if(k!==clipKey){clipKey=k;camera.near=near;camera.far=far;camera.updateProjectionMatrix()}
+}
+function frame(obj=world){
+  const box=new THREE.Box3().setFromObject(obj);if(box.isEmpty())return;
+  const c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3()).length();
+  const d=s/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)))*0.62;
+  const dir=new THREE.Vector3(1,.55,1.25).normalize();
+  camera.position.copy(c).addScaledVector(dir,d);fitClip();
+  controls.target.copy(c);controls.maxDistance=d*8;controls.update();
+}
+
+// ---------- materials: clay / wire
+const clayMat=new THREE.MeshStandardMaterial({color:0xcfc6b8,roughness:.75,metalness:0});
+let clay=false,wire=false;
+function eachMesh(f){world.traverse(o=>{if(o.isMesh||o.isSkinnedMesh)f(o)})}
+function refreshMats(){
+  eachMesh(m=>{
+    if(!m.userData.orig)m.userData.orig=m.material;
+    m.material=clay?(m.userData.layer?layerMat(clayMat,m.userData.layer):clayMat):m.userData.orig;
+    (Array.isArray(m.material)?m.material:[m.material]).forEach(x=>{x.wireframe=wire});
+  });
+}
+
+// ---------- stats and parts list
+function updateUI(name,sub,bytes){
+  let meshes=0,tris=0;const mats=new Set(),texs=new Set();
+  eachMesh(m=>{meshes++;const g=m.geometry;tris+=g.index?g.index.count/3:(g.attributes.position?.count||0)/3;
+    (Array.isArray(m.userData.orig||m.material)?(m.userData.orig||m.material):[m.userData.orig||m.material]).forEach(x=>{mats.add(x);for(const k in x){const v=x[k];if(v&&v.isTexture)texs.add(v)}})});
+  const box=new THREE.Box3().setFromObject(world),s=box.getSize(new THREE.Vector3());
+  $('assetName').textContent=name;$('assetSub').textContent=sub;
+  const rows=[['Parts',world.children.length],['Meshes',fmt(meshes)],['Triangles',fmt(Math.round(tris))],['Materials',mats.size],['Textures',texs.size],['Size (units)',`${s.x.toFixed(0)} × ${s.y.toFixed(0)} × ${s.z.toFixed(0)}`],['Download',mb(bytes)]];
+  $('stats').innerHTML=rows.map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('');
+  const ul=$('parts');ul.innerHTML='';
+  world.children.forEach((p,i)=>{
+    let n=0;p.traverse(o=>{if(o.isMesh)n++});
+    const li=document.createElement('li');
+    const cb=document.createElement('input');cb.type='checkbox';cb.checked=p.visible;cb.id='p'+i;cb.setAttribute('aria-label','Show '+p.name);
+    cb.onchange=()=>{p.visible=cb.checked};
+    const bt=document.createElement('button');bt.textContent=p.name;bt.title='Focus '+p.name;bt.onclick=()=>frame(p);
+    const sm=document.createElement('small');sm.textContent=n+' mesh'+(n===1?'':'es');
+    li.append(cb,bt,sm);ul.append(li);
+  });
+}
+
+// FBX gives Phong/Lambert; convert to physically based materials so sky light, AO and shadows read properly
+const upCache=new Map();
+function upgrade(m){
+  if(!m||m.isMeshStandardMaterial)return m;
+  if(upCache.has(m))return upCache.get(m);
+  const tag=(m.name+' '+(m.map?.name||'')).toLowerCase();
+  const glass=/glass|window|pane/.test(tag);
+  const led=/led|screen|vis_|neon|halo|sign_logo|light_wash|emiss/.test(tag)||(m.emissive&&m.emissive.getHex()!==0&&!m.emissiveMap&&m.emissiveIntensity>0);
+  const sh=m.shininess??10;
+  const p={name:m.name,color:m.color?.clone()||new THREE.Color(1,1,1),map:m.map||null,alphaMap:m.alphaMap||null,
+    normalMap:m.normalMap||null,bumpMap:m.bumpMap||null,bumpScale:m.bumpScale??1,
+    emissive:m.emissive?.clone()||new THREE.Color(0),emissiveMap:m.emissiveMap||null,emissiveIntensity:m.emissiveIntensity??1,
+    opacity:m.opacity,transparent:m.transparent||m.opacity<1,side:m.side,vertexColors:m.vertexColors,alphaTest:m.alphaTest||0,
+    roughness:THREE.MathUtils.clamp(1-Math.sqrt(sh/120),.3,.95),metalness:0};
+  let n;
+  if(glass)n=new THREE.MeshPhysicalMaterial({...p,roughness:.04,transparent:true,opacity:Math.min(p.opacity,.35),envMapIntensity:1.6,side:THREE.DoubleSide,clearcoat:1,clearcoatRoughness:.05,depthWrite:false});
+  else n=new THREE.MeshStandardMaterial(p);
+  if(led&&!glass){if(!n.emissiveMap&&n.map){n.emissiveMap=n.map;n.emissive.set(0xffffff)}n.emissiveIntensity=Math.max(n.emissiveIntensity,1.2)}
+  for(const t of [n.map,n.emissiveMap,n.normalMap,n.bumpMap,n.alphaMap])if(t){t.anisotropy=MAXANI;t.minFilter=THREE.LinearMipmapLinearFilter}
+  if(n.map)n.map.colorSpace=THREE.SRGBColorSpace;if(n.emissiveMap)n.emissiveMap.colorSpace=THREE.SRGBColorSpace;
+  if(n.transparent&&!glass)n.depthWrite=n.opacity>0.6;
+  if(n.transparent)n.side=THREE.DoubleSide;
+  if(glass||led||n.transparent||n.alphaTest>0){n.polygonOffset=true;n.polygonOffsetFactor=-1;n.polygonOffsetUnits=-4}
+  upCache.set(m,n);return n;
+}
+function prepObject(o){
+  o.traverse(c=>{
+    if(c.isMesh){c.castShadow=c.receiveShadow=true;
+      if(c.geometry&&!c.geometry.attributes.normal)c.geometry.computeVertexNormals();
+      c.material=Array.isArray(c.material)?c.material.map(upgrade):upgrade(c.material);
+      const ms=Array.isArray(c.material)?c.material:[c.material];
+      if(ms.some(x=>x.transparent&&x.opacity<.5))c.castShadow=false;
+    }
+  });
+}
+
+// Find thin surfaces lying on (or within ~1 unit of) another surface — curtains, interior cards,
+// light washes, overlays, art on frames — and draw them in front with a depth offset, so they never z-fight.
+const layerMats=new Map();
+function layerMat(m,lv){
+  const k=m.uuid+'|'+lv;if(layerMats.has(k))return layerMats.get(k);
+  const n=m.clone();n.polygonOffset=true;n.polygonOffsetFactor=-1*lv;n.polygonOffsetUnits=-4*lv;layerMats.set(k,n);return n;
+}
+function fixCoplanar(){
+  const items=[];world.updateMatrixWorld(true);
+  world.traverse(o=>{if(o.isMesh&&o.geometry){const b=new THREE.Box3().setFromObject(o);if(!b.isEmpty())items.push({o,b,s:b.getSize(new THREE.Vector3())})}});
+  if(items.length>4000)return 0;
+  const tol=Math.max(size*0.0001,0.001),ov=tol;let n=0;
+  const A=['x','y','z'];
+  for(const a of items){
+    let lv=0;
+    for(let ai=0;ai<3&&!lv;ai++){const ax=A[ai];if(a.s[ax]>tol*2)continue;
+      const pc=(a.b.min[ax]+a.b.max[ax])/2,o1=A[(ai+1)%3],o2=A[(ai+2)%3];
+      for(const b of items){if(b===a)continue;
+        if(Math.abs(b.b.min[ax]-pc)>tol&&Math.abs(b.b.max[ax]-pc)>tol&&!(b.s[ax]<=tol*2&&Math.abs((b.b.min[ax]+b.b.max[ax])/2-pc)<=tol))continue;
+        if(Math.min(a.b.max[o1],b.b.max[o1])-Math.max(a.b.min[o1],b.b.min[o1])<ov)continue;
+        if(Math.min(a.b.max[o2],b.b.max[o2])-Math.max(a.b.min[o2],b.b.min[o2])<ov)continue;
+        const ms=Array.isArray(a.o.material)?a.o.material:[a.o.material];
+        lv=ms.some(x=>x.transparent)?2:1;
+        if(b.s[ax]<=tol*2&&lv===1){const mb=Array.isArray(b.o.material)?b.o.material:[b.o.material];if(mb.some(x=>x.transparent))lv=1;else if(a.o.id<b.o.id)lv=2}
+        break;
+      }
+    }
+    if(lv){a.o.userData.layer=lv;a.o.renderOrder=lv;a.o.material=Array.isArray(a.o.material)?a.o.material.map(m=>layerMat(m,lv)):layerMat(a.o.material,lv);n++}
+  }
+  return n;
+}
+function finishLoad(name,sub,bytes){
+  const box=new THREE.Box3().setFromObject(world);
+  size=box.getSize(new THREE.Vector3()).length()||10;center=box.getCenter(new THREE.Vector3());
+  const nLayers=fixCoplanar();console.log('layered surfaces',nLayers);
+  buildStage(box);applyLight(lightKey);refreshMats();setShadows(shadows);frame();updateUI(name,sub,bytes);
+  $('load').classList.add('done');
+}
+function clearWorld(){
+  world.traverse(o=>{if(o.geometry)o.geometry.dispose()});world.clear();
+}
+
+// ---------- empty showroom: crest floor waiting for a model
+async function idle(){
+  await brand;
+  const box=new THREE.Box3(new THREE.Vector3(-5,0,-5),new THREE.Vector3(5,4,5));
+  size=box.getSize(new THREE.Vector3()).length();center=box.getCenter(new THREE.Vector3());
+  buildStage(box);applyLight(lightKey);
+  const d=size*1.1;camera.position.copy(center).add(new THREE.Vector3(1,.8,1.25).normalize().multiplyScalar(d));
+  controls.target.copy(center);controls.maxDistance=d*8;controls.update();fitClip();
+  $('stats').innerHTML='<dt>Model</dt><dd>None open</dd>';
+  $('load').classList.add('done');$('empty').classList.remove('hide');
+}
+
+const HOTEL='Hotel_TopDutch.glb';
+async function loadDemo(){
+  $('load').classList.remove('done');$('retryBtn').style.display='none';$('empty').classList.add('hide');
+  $('barI').style.width='0';$('loadTxt').textContent='Preparing viewer…';
+  await brand;
+  let buf,last;
+  for(let i=0;i<4&&!buf;i++){
+    try{
+      const r=await fetch(HOTEL,{cache:i?'reload':'default'});if(!r.ok)throw new Error(r.status+' '+r.statusText);
+      const total=+r.headers.get('content-length')||16824668;
+      if(!r.body||!r.body.getReader){buf=await r.arrayBuffer();break}
+      const rd=r.body.getReader(),chunks=[];let n=0;
+      for(;;){const {done,value}=await rd.read();if(done)break;chunks.push(value);n+=value.length;
+        $('barI').style.width=Math.min(100,n/total*100).toFixed(1)+'%';$('loadTxt').textContent=`Loading hotel scene: ${mb(n)} of ${mb(total)}`}
+      buf=await new Blob(chunks).arrayBuffer();
+    }catch(e){last=e;await sleep(700*(i+1))}
+  }
+  if(!buf)throw last||new Error('download failed');
+  $('loadTxt').textContent='Building scene…';await sleep(30);
+  const g=await new Promise((res,rej)=>new GLTFLoader().parse(buf,'',res,rej));
+  clearWorld();
+  const root=g.scene;root.updateMatrixWorld(true);
+  const parts=root.children.length===1&&root.children[0].children.length>1?root.children[0].children:root.children;
+  [...parts].forEach(p=>{prepObject(p);world.add(p)});
+  finishLoad('Hotel scene','Top Dutch Company demo, '+world.children.length+' parts',buf.byteLength);
+}
+// ---------- user files (open / drop)
+async function loadFiles(files){
+  files=[...files];if(!files.length)return;
+  const map={};files.forEach(f=>map[f.name.toLowerCase()]=URL.createObjectURL(f));
+  const models=files.filter(f=>/\.(fbx|glb|gltf|obj)$/i.test(f.name));
+  if(!models.length){toast('No FBX, GLB, glTF or OBJ file in that selection');return}
+  $('load').classList.remove('done');$('loadTxt').textContent='Reading '+models.map(f=>f.name).join(', ');$('barI').style.width='60%';
+  const mgr=new THREE.LoadingManager();mgr.setURLModifier(u=>u.startsWith('blob:')&&!map[base(u)]?u:(map[base(u)]||u));
+  clearWorld();let bytes=0;
+  for(const f of models){
+    bytes+=f.size;const ext=f.name.split('.').pop().toLowerCase();
+    try{
+      let o;
+      if(ext==='fbx')o=new FBXLoader(mgr).parse(await f.arrayBuffer(),'');
+      else if(ext==='obj')o=new OBJLoader(mgr).parse(await f.text());
+      else{const g=await new GLTFLoader(mgr).loadAsync(map[f.name.toLowerCase()]);o=g.scene}
+      o.name=f.name.replace(/\.[^.]+$/,'');prepObject(o);world.add(o);
+    }catch(e){console.error(e);toast('Could not read '+f.name)}
+  }
+  if(!world.children.length){$('load').classList.add('done');$('empty').classList.remove('hide');return}
+  $('empty').classList.add('hide');
+  finishLoad(models.length>1?models.length+' models':models[0].name,'Your file, opened locally in this browser',bytes);
+}
+$('file').onchange=e=>{loadFiles(e.target.files);e.target.value=''};
+let dragN=0;
+addEventListener('dragenter',e=>{e.preventDefault();dragN++;$('drop').classList.add('show')});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;$('drop').classList.remove('show')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragN=0;$('drop').classList.remove('show');loadFiles(e.dataTransfer.files)});
+
+// ---------- toggles
+const tog=(id,fn)=>{const b=$(id);b.onclick=()=>{b.classList.toggle('on');fn(b.classList.contains('on'))}};
+let shadows=true;
+function setShadows(on){shadows=on;renderer.shadowMap.enabled=on;sun.castShadow=on;scene.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.needsUpdate=true)})}
+tog('rotBtn',on=>controls.autoRotate=on);
+tog('wireBtn',on=>{wire=on;refreshMats()});
+tog('gridBtn',on=>{if(grid)grid.visible=on});
+tog('clayBtn',on=>{clay=on;refreshMats()});
+tog('medBtn',on=>{if(medal)medal.visible=on});
+tog('coinBtn',on=>{if(coin)coin.visible=on});
+tog('shadowBtn',on=>setShadows(on));
+tog('hqBtn',on=>{hq=on;aoPass.enabled=on;bloom.enabled=on;sun.shadow.mapSize.set(SHMAP(),SHMAP());if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}resize();if(world.children.length)applyLight(lightKey)});
+if(!hq)$('hqBtn').classList.remove('on');
+$('fitBtn').onclick=()=>frame();
+$('panelBtn').onclick=()=>$('panel').classList.toggle('closed');
+if(innerWidth<600)$('panel').classList.add('closed');
+$('fsBtn').onclick=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>toast('Full screen is not allowed here'))}catch{toast('Full screen is not allowed here')}};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();
+  if(k==='f')frame();else if(k==='r')$('rotBtn').click();else if(k==='w')$('wireBtn').click();else if(k==='g')$('gridBtn').click()});
+
+// ---------- snapshot with watermark
+$('shotBtn').onclick=()=>{
+  composer.render();
+  const c=document.createElement('canvas'),src=renderer.domElement;c.width=src.width;c.height=src.height;
+  const x=c.getContext('2d');x.drawImage(src,0,0);
+  const wm=$('wm');if(wm.complete&&wm.naturalWidth){const w=c.width*0.2,h=w*wm.naturalHeight/wm.naturalWidth;x.globalAlpha=.7;x.drawImage(wm,c.width-w-c.width*.02,c.height-h-c.width*.02,w,h)}
+  $('shotImg').src=c.toDataURL('image/png');$('modal').classList.add('show');
+};
+$('closeShot').onclick=()=>$('modal').classList.remove('show');
+
+// ---------- loop
+const clock=new THREE.Clock();
+renderer.setAnimationLoop(()=>{
+  const t=clock.getElapsedTime();
+  if(coin&&coin.visible){coin.rotation.y=t*0.6;coin.position.y+=Math.sin(t*1.4)*size*0.00012}
+  controls.update();fitClip();composer.render();
+});
+function err(e){console.error(e);$('loadTxt').textContent='Could not load the hotel: '+e.message;$('retryBtn').style.display='inline-flex'}
+$('retryBtn').onclick=()=>loadDemo().catch(err);
+$('demoBtn').onclick=()=>{$('empty').classList.add('hide');loadDemo().catch(err)};
+loadDemo().catch(err);
+}
+</script>
+</body>
+</html>
